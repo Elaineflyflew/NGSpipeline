@@ -8,7 +8,8 @@ NGS 分析流程集合。每个流程是一个**自包含**的子目录：各自
 | 流程 | 适用数据 | 做什么 | 状态 |
 |---|---|---|---|
 | [germline-wes-wgs](pipelines/germline-wes-wgs/) | 单样本 WES / WGS | 原始 FASTQ → 质控 → 比对 → 胚系变异检测（bcftools / GATK / DeepVariant 三选或多选）→ 注释（VEP / ANNOVAR / Funcotator）→ 汇总报告 + IGV 批处理 | 可用 |
-| [atac-seq](pipelines/atac-seq/) | 单样本 ATAC-seq | 原始 FASTQ → 质控 → bowtie2 → 去线粒体 → Tn5 偏移校正 → 片段分档 → MACS2 ×3 → FRiP / TSS 富集 → bigWig → 注释与 motif → 带自动结论的报告 | 可用 |
+| [atac-seq-single](pipelines/atac-seq-single/) | 单样本 ATAC-seq | 原始 FASTQ → 质控 → bowtie2 → 去线粒体 → Tn5 偏移校正 → 片段分档 → MACS2 ×3 → FRiP / TSS 富集 → bigWig → 注释与 motif → 带自动结论的报告 | 可用 |
+| [atac-seq-multi](pipelines/atac-seq-multi/) | 多样本 / 多组别 ATAC-seq | 样本表（sample / r1 / r2 / **group** / replicate）→ 上面的全流程 → **consensus peak → IDR → DiffBind 差异 peak → 差异 peak 的 motif → PCA** → 带差异结论的报告 | 可用 |
 
 ## 目录约定
 
@@ -27,7 +28,8 @@ pipelines/
     ├── reference/        参考基因组 / 已知位点 / 注释库（不进 git）
     ├── extratools/       非 conda 安装的外部工具（不进 git）
     ├── env/              conda 环境定义
-    ├── tests/            冒烟测试（不依赖生信工具）
+    ├── workflow/         Snakemake 实现（atac-seq-* 两套流程有）
+    ├── tests/            冒烟测试 + 单元测试 + DAG 校验（都不依赖生信工具）
     ├── Makefile
     └── README.md         该流程的完整文档
 ```
@@ -67,6 +69,22 @@ bin/germline-wes-wgs -1 raw/Case1_R1.fastq.gz -2 raw/Case1_R2.fastq.gz \
 
 各流程的详细用法、参数表、常见坑都在它自己的 `README.md` 里。
 
+## 两套实现
+
+`atac-seq-single` 和 `atac-seq-multi` 各提供 **bash** 与 **Snakemake** 两种跑法，
+产出同一套目录结构（编号一致），报告脚本和排查习惯通用：
+
+```bash
+# bash
+bin/atac-single -1 R1.fastq.gz -2 R2.fastq.gz -t 20
+bin/atac-multi  -i config/samples.tsv -t 20
+
+# Snakemake
+bash run_workflow.sh -j 20
+bash run_workflow.sh --use-conda -j 20      # 每个 rule 用 envs/*.yaml 的独立环境
+bash run_workflow.sh --dag | dot -Tpdf > dag.pdf
+```
+
 ## 新增流程
 
 1. 建骨架：`mkdir -p pipelines/<name>/{bin,src,config,deploy,env,tests}`
@@ -79,7 +97,7 @@ bin/germline-wes-wgs -1 raw/Case1_R1.fastq.gz -2 raw/Case1_R2.fastq.gz \
 
 参考数据与外部工具动辄几十 G，全部不进版本库。根目录 `.gitignore` 用 `**/` 兜底
 忽略所有流程下的 `reference/` 数据子目录和 `extratools/` 下的工具，换机器时用该流程的
-`deploy/` 重新拉取 —— 例外是 `atac-seq`，它默认不下载任何数据，直接探测机器上已有的
-参考基因组、blacklist、GTF 和 motif 库。
+`deploy/` 重新拉取 —— 例外是 `atac-seq-single` 和 `atac-seq-multi`，它们默认不下载任何
+数据，直接探测机器上已有的参考基因组、blacklist、GTF 和 motif 库。
 
 只克隆代码的话不到 1 MB，几秒完成。

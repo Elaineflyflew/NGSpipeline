@@ -1,0 +1,17 @@
+################################################################################
+# HOMER 环境（⑫ 注释 + ⑬ motif）
+#
+# HOMER 的 motif 库不在 conda 包里，装完还要跑一次：
+#   configureHomer.pl -install hg38
+# 然后把 known.motifs 的路径填到 config/organisms/<genome>.yaml 的
+# homer_known_motifs。找不到库时，这两段会从 DAG 里自动摘掉（不会中断主链）。
+################################################################################
+name: atac-multi-homer
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - homer=4.11
+  - samtools=1.19.*
+  - python=3.11
+  - matplotlib=3.8.*

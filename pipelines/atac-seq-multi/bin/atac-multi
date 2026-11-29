@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  bin/atac-multi —— 主程序（入口）
+#
+#  这里只做三件事，业务逻辑一律不写在这里：
+#    1. 定位项目根目录，按文件名顺序加载 src/ 下所有模块
+#    2. 解析命令行、初始化上下文（含 sample sheet 解析）、体检
+#    3. 按 STAGES 顺序调用各阶段函数
+#
+#  想加一个阶段？在 src/ 里加一个文件（函数名 stage_xxx），在下面的
+#  run_pipeline 里加一行，再在 20_context.sh 的 ALL_STAGES 里登记。
+# =============================================================================
+set -euo pipefail
+set -E
+# set -E 不能省：bash 默认不把 ERR trap 传给函数，而所有阶段都是函数
+
+# 探测类函数本来就会返回非零（缺工具就是要返回 1），返回值由调用方处理。
+# 不过滤的话，--check 时每缺一个工具就刷一行假 FATAL，真正的问题反而被淹没。
+_atac_on_err() {
+  local stack=" ${FUNCNAME[*]} "
+  case "$stack" in
+    *" find_tool "*|*" need "*|*" need_file "*|*" need_var "*|\
+*" first_existing "*|*" discover_genome "*|*" discover_bt2 "*|*" discover_one "*|\
+*" pick_rscript "*|*" pick_python "*|*" sample_idx "*|*" sample_field "*|\
+*" groups_list "*|*" group_members "*|*" group_size "*|*" load_sample_sheet "*) return 0 ;;
+  esac
+  # 探测类函数用 `return 1` 表示"没找到"，这是正常语义而不是错误。
+  # 但 return 执行时函数已经弹栈，上面的 FUNCNAME 检查看不到它们了，
+  # 所以再按失败的命令本身兜一层。
+  case "$2" in
+    "return 1"|"return 1 "*) return 0 ;;
+  esac
+  printf '\n[FATAL] %s 第 %s 行: %s\n' "${FUNCNAME[1]:-main}()" "$1" "$2" >&2
+}
+trap '_atac_on_err "$LINENO" "$BASH_COMMAND"' ERR
+
+SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+PROJECT_ROOT=$(cd "$SELF_DIR/.." && pwd)
+export PROJECT_ROOT
+
+# ---------------------------------------------------------------- 加载模块
+# 文件名带序号，保证加载顺序：00 公共 → 10 CLI → 20 上下文 → 30+ 阶段
+for _m in "$PROJECT_ROOT"/src/*.sh; do
+  [[ -f "$_m" ]] || continue
+  # shellcheck source=/dev/null
+  source "$_m"
+done
+unset _m
+
+# ---------------------------------------------------------------- 默认值
+# config/atac-multi.conf 用 ${VAR:=...}，所以环境变量里的值不会被覆盖
+# shellcheck source=/dev/null
+source "$PROJECT_ROOT/config/atac-multi.conf"
+
+# ---------------------------------------------------------------- 解析与初始化
+parse_cli "$@"
+
+if (( LIST_STAGES )); then
+  list_stages
+  exit 0
+fi
+
+init_context
+header
+preflight
+
+if (( CHECK_ONLY )); then
+  if (( MISSING_TOOLS > 0 )); then
+    die "--check: 缺失 ${MISSING_TOOLS} 项（见上面的 WARN），未执行任何数据步骤"
+  fi
+  log "--check 通过，未执行任何数据步骤"
+  exit 0
+fi
+
+# ---------------------------------------------------------------- 主流程
+run_pipeline() {
+  # ---- 每样本上游（和单样本流程同源，只是循环）----
+  stage_enabled qc        && run_stage qc        stage_qc
+  stage_enabled trim      && run_stage trim      stage_trim
+  stage_enabled align     && run_stage align     stage_align
+  stage_enabled bam       && run_stage bam       stage_bam
+  stage_enabled frag      && run_stage frag      stage_frag
+  stage_enabled peaks     && run_stage peaks     stage_peaks
+  stage_enabled frip      && run_stage frip      stage_frip
+  stage_enabled coverage  && run_stage coverage  stage_coverage
+
+  # ---- 多样本专属：先合 peak，再比差异 ----
+  # 顺序不能换：consensus 是 idr 和 diffbind 的共同输入，
+  # diffmotif 又依赖 diffbind 的 UP/DOWN。
+  stage_enabled consensus && run_stage consensus stage_consensus
+  stage_enabled idr       && run_stage idr       stage_idr
+  stage_enabled diffbind  && run_stage diffbind  stage_diffbind
+  stage_enabled annot     && run_stage annot     stage_annot
+  stage_enabled motif     && run_stage motif     stage_motif
+  stage_enabled diffmotif && run_stage diffmotif stage_diffmotif
+  stage_enabled pca       && run_stage pca       stage_pca
+
+  stage_enabled report    && run_stage report    stage_report
+  return 0
+}
+
+run_pipeline
+
+# ---------------------------------------------------------------- 收尾
+if (( ! DRY_RUN )) && (( ! KEEP_TMP )) && [[ -d "$TMPD" && "$TMPD" == "$OUTDIR"/* ]]; then
+  rm -rf "$TMPD"
+fi
+
+section "完成"
+log "样本: ${#SAMPLES[@]} 个（$(groups_list | paste -sd, -)）"
+# 用 if 而不是 [[ ]] && log：后者会让整个脚本的退出码变成 1
+if [[ -s "$REP/summary.tsv" ]]; then log "指标: $REP/summary.tsv"; fi
+if [[ -s "$REP/multi_qc.tsv" ]]; then log "宽表: $REP/multi_qc.tsv"; fi
+if [[ -s "$REP/report.html" ]]; then log "报告: $REP/report.html"; fi
+if (( DRY_RUN )); then
+  log "（dry-run 模式，未实际执行）"
+fi

@@ -1,0 +1,23 @@
+################################################################################
+# DiffBind 环境（★ 差异可及性）
+#
+# 这一套是整条流程里最重的依赖：DiffBind → DESeq2 / edgeR → 一大堆
+# Bioconductor 包。解不出来的时候先试 mamba（比 conda 快很多）：
+#   mamba env create -f envs/diffbind.yaml
+#
+# 服务器上已经有能用的 R 时，别用这个环境，直接把 config/config.yaml 里的
+# rscript 指过去（如 /home/biotools/miniforge3/envs/diffbind/bin/Rscript），
+# 不加 --use-conda 跑即可。
+################################################################################
+name: atac-multi-diffbind
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - r-base=4.3.*
+  - bioconductor-diffbind=3.12.*
+  - bioconductor-deseq2=1.42.*
+  - bioconductor-edger=4.0.*
+  - bioconductor-genomicranges=1.54.*
+  - bioconductor-iranges=2.36.*
+  - r-ggplot2

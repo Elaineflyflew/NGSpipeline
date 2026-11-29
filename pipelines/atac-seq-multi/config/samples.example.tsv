@@ -1,0 +1,5 @@
+﻿sample	r1	r2	group	replicate
+HCV_rep1	/path/to/HCV_rep1_R1.fastq.gz	/path/to/HCV_rep1_R2.fastq.gz	HCV	1
+HCV_rep2	/path/to/HCV_rep2_R1.fastq.gz	/path/to/HCV_rep2_R2.fastq.gz	HCV	2
+Mock_rep1	/path/to/Mock_rep1_R1.fastq.gz	/path/to/Mock_rep1_R2.fastq.gz	Mock	1
+Mock_rep2	/path/to/Mock_rep2_R1.fastq.gz	/path/to/Mock_rep2_R2.fastq.gz	Mock	2

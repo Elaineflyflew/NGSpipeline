@@ -1,0 +1,55 @@
+################################################################################
+# 一条命令建好全部依赖（Linux x86_64 / 也支持 osx-arm64，但 HOMER 只有 Linux 版）
+#
+#   conda env create -f env/environment.yml
+#   conda activate atac-multi
+#
+# 如果服务器已经装好了大部分工具（比如课程镜像里的 /bioapps/bin），
+# 不用建这个环境，直接跑 bin/atac-multi --check 看缺什么补什么。
+#
+# 注意：DiffBind / DESeq2 在这一套里。它们在 osx-arm64 上经常解不出来，
+# Mac 上只跑上游（qc..consensus）时可以先把 diffbind 相关的行注释掉。
+################################################################################
+name: atac-multi
+
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+
+dependencies:
+  # ---- 预处理 ----
+  - fastqc=0.12.*
+  - fastp=0.23.*
+
+  # ---- 比对与 BAM 操作 ----
+  - bowtie2=2.5.*
+  - samtools=1.19.*      # >=1.13 才支持 view -e 过滤表达式
+  - bedtools=2.31.*      # 黑名单过滤 + multiinter（consensus 用）
+
+  # ---- peak calling ----
+  - macs2=2.2.9.*
+
+  # ---- 信号与 QC ----
+  - deeptools=3.5.*      # bamCoverage / computeMatrix / plotProfile / plotFingerprint
+                         # / multiBamSummary / plotPCA / plotCorrelation
+
+  # ---- ★ IDR ----
+  - idr=2.0.*
+
+  # ---- ★ DiffBind ----
+  - r-base=4.3.*
+  - bioconductor-diffbind=3.12.*
+  - bioconductor-deseq2=1.42.*
+  - bioconductor-edger=4.0.*
+
+  # ---- 注释与 motif ----
+  - homer=4.11           # annotatePeaks.pl / findMotifsGenome.pl（仅 Linux）
+
+  # ---- 汇总 ----
+  - multiqc=1.21.*
+
+  # ---- 脚本依赖 ----
+  - python=3.11
+  - numpy=1.26.*         # corr_summary 算相关矩阵
+  - matplotlib=3.8.*     # 片段分布图 / 注释分布图 / 火山图

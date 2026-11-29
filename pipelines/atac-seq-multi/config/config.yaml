@@ -1,0 +1,122 @@
+################################################################################
+# 运行参数（对应 snakePipes 的 workflows/ATACseq/defaults.yaml）
+#
+# 换机器只改 sample_sheet 的路径；换物种只改 genome 那一行。
+# 基因组相关的索引/注释路径不在这里，在 config/organisms/<genome>.yaml。
+#
+# 和单样本流程的区别：样本不写在这里，写在一张 sample sheet 里 ——
+# 因为多样本流程多了 group / replicate 两列，而它们是 IDR 和 DiffBind 的
+# 分组依据，必须和 r1/r2 放在同一行。
+################################################################################
+
+genome: hg38
+
+# 样本表（TSV 或 CSV，自动嗅探分隔符）
+#   必填列：sample  r1  r2  group  replicate
+#   可选列：control（MACS2 的对照 BAM，ATAC 一般不用，留空即可）
+# 格式见 config/samples.example.tsv
+sample_sheet: "config/samples.tsv"
+
+# 是否在构建 DAG 时检查 r1/r2 文件是否存在。
+# 第一次跑、数据还没同步到位时可以先设 false 看 DAG。
+check_input_files: true
+
+# ---------------------------- 资源 ----------------------------
+threads: 20            # 全局上限，各 rule 再按自身特性封顶
+mem_mb: 32000
+sort_mem: 2G
+sieve_threads: 16      # alignmentSieve 的线程数（deeptools 每线程开一个临时 BAM）
+keep_sam: false        # 多样本默认不落 SAM：N 个样本 × 20 GB 太占地方
+
+# ---------------------------- 预处理 ----------------------------
+fastp:
+  # ATAC 不用 --trim_poly_g；-q 15 避免把 Tn5 插入位点附近的碱基削掉
+  extra: "--detect_adapter_for_pe -q 15 -u 40 -l 30"
+
+# ---------------------------- 比对 ----------------------------
+bowtie2:
+  extra: "--local --very-fast-local --no-mixed --no-discordant --phred33"
+  insert_max: 2000
+
+# ---------------------------- 过滤 ----------------------------
+mapq: 20
+drop_contigs: ["chrM", "chrM_alt", "chrUn*", "*_random", "*_alt"]
+
+# ---------------------------- Tn5 校正 ----------------------------
+atac_shift: true
+
+# ---------------------------- 片段分箱 ----------------------------
+tlen:
+  nfr_max: 147
+  mono_max: 294
+
+# ---------------------------- peak calling ----------------------------
+# 多样本默认只跑 all：DiffBind / IDR 用的都是全部片段的 peak，
+# NFR / mono 在多样本下只是 N 倍耗时，而且不参与差异分析。
+# 要对比片段子集就改成 [all, nfr, mono]。
+fracs: [all]
+
+macs2:
+  genome_size: hs
+  qvalue: 0.05
+  extra: "--nomodel --keep-dup all"
+
+# ---------------------------- FRiP ----------------------------
+fingerprint:
+  samples: 100000      # plotFingerprint 每样本采样 reads 数
+
+# ---------------------------- coverage ----------------------------
+bw:
+  bin_size: 10
+  normalize: CPM
+  ignore_for_normalization: ""    # 着丝粒/端粒等高拷贝区，留空则不忽略
+
+# ---------------------------- TSS ----------------------------
+tss:
+  flank: 2000
+  bin_size: 25
+  score_window: 50
+
+# ---------------------------- ★ consensus peak ----------------------------
+# 一个区域至少要在几个样本里被 call 到，才算进 consensus：
+#   1 = 并集（peak 最多，推荐给 DiffBind —— 它会自己做归一化）
+#   2 = 至少两个样本共享（去掉单样本噪声，重复实验推荐）
+min_samples: 1
+
+# ---------------------------- ★ IDR ----------------------------
+run_idr: true
+idr:
+  threshold: 0.05      # local IDR 阈值
+  rank: p.value        # p.value | signal.value | q.value
+  max_reps: 3          # 组内最多取几个重复做两两配对（5 个就是 10 次）
+
+# ---------------------------- ★ DiffBind ----------------------------
+# 至少需要 2 个分组。每组样本数少于 min_members 时该组不进入对比。
+run_diffbind: true
+diffbind:
+  method: DESeq2       # DESeq2 | edgeR
+  fdr: 0.05
+  lfc: 1.0             # |log2 fold change|
+  min_members: 2
+
+# ---------------------------- ★ 差异 peak motif ----------------------------
+diffmotif:
+  topn: 2000           # UP / DOWN 各取信号最强的 N 个区域跑 motif
+  min_regions: 10      # 少于这么多个区域就不做（HOMER 的富集没意义）
+
+# ---------------------------- 注释 / motif ----------------------------
+motif:
+  topn: 10000          # consensus 按被覆盖样本数排序取前 N 个
+  size: 200
+  threads: 8
+  denovo: false        # true 则同时做 de novo（慢很多）
+
+# ---------------------------- ★ PCA / 相关性 ----------------------------
+pca:
+  bin_size: 50000      # multiBamSummary bins 的 bin 大小
+  # 没有 depth：multiBamSummary 不支持降采样（--numberOfSamples 是
+  # plotFingerprint 的参数，传给 multiBamSummary 会直接报错）
+
+# ---------------------------- 汇总 ----------------------------
+multiqc: true
+rscript: "Rscript"     # 装 DiffBind 的 Rscript 路径（conda 环境下不用改）
