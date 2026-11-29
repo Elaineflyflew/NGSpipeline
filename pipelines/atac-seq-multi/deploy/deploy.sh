@@ -7,7 +7,7 @@
 #    bash deploy/deploy.sh genome bt2     # 只装指定几项
 #    bash deploy/deploy.sh --dry-run all  # 只打印要下载什么，不实际下
 #
-#  单项：env genome bt2 annotation blacklist homer atacqc igv
+#  单项：env genome bt2 annotation blacklist homer
 # =============================================================================
 set -euo pipefail
 
@@ -24,10 +24,6 @@ source "$SELF_DIR/15_annotation.sh"
 source "$SELF_DIR/20_blacklist.sh"
 # shellcheck source=/dev/null
 source "$SELF_DIR/30_homer.sh"
-# shellcheck source=/dev/null
-source "$SELF_DIR/40_atacqc.sh"
-# shellcheck source=/dev/null
-source "$SELF_DIR/50_igv.sh"
 
 usage() {
 cat <<EOF
@@ -46,13 +42,11 @@ deploy.sh —— 安装 ATAC-seq 流水线的参考数据与外部工具
   annotation    GENCODE v${GENCODE_RELEASE} GTF             ~1.5G
   blacklist     ENCODE hg38 blacklist v2                    ~1M
   homer         HOMER 本体 + hg38 数据                      ~3G
-  atacqc        R / Bioconductor ATACseqQC（可选）          ~1G
-  igv           IGV 解压到 extratools/（可选）              ~200M
 
 选项
   --dry-run       只打印要下载/安装什么，不实际执行
   --force         已存在的也重新下载/重建
-  --with-optional env 时连 multiqc / igv / pygenometracks 一起装
+  --with-optional env 时连 multiqc 一起装
   -h, --help
 
 关于软件
@@ -71,7 +65,6 @@ deploy.sh —— 安装 ATAC-seq 流水线的参考数据与外部工具
   GTF        ${GENCODE_BASE}/release_${GENCODE_RELEASE}
   黑名单     GitHub Boyle-Lab/Blacklist
   HOMER      ${HOMER_BASE}
-  IGV        ${IGV_BASE}
   全部可用环境变量覆盖，见各子脚本顶部的 *_BASE / *_RELEASE / *_VERSION
 EOF
 }
@@ -178,19 +171,6 @@ deploy_status() {
     row "HOMER + hg38" "缺失" "bash deploy/deploy.sh homer"
   fi
 
-  if (( DRY_RUN )) || Rscript -e \
-      'if (!requireNamespace("ATACseqQC", quietly=TRUE)) quit(status=1)' >/dev/null 2>&1; then
-    row "ATACseqQC" "OK" "R 包可用"
-  else
-    row "ATACseqQC" "可选缺失" "bash deploy/deploy.sh atacqc"
-  fi
-
-  if find_tool igv >/dev/null 2>&1 || find_tool pyGenomeTracks >/dev/null 2>&1; then
-    row "截图工具" "OK" "$(find_tool igv 2>/dev/null || find_tool pyGenomeTracks)"
-  else
-    row "截图工具" "可选缺失" "bash deploy/deploy.sh igv"
-  fi
-
   deploy_doctor --quiet >/dev/null 2>&1 || true
   if (( DOCTOR_REQ_MISSING == 0 )); then
     row "软件" "OK" "${DOCTOR_REQ_OK} 个必需工具就绪（复用本机已装）"
@@ -212,9 +192,7 @@ _run_one() {
     annotation) deploy_annotation ;;
     blacklist)  deploy_blacklist ;;
     homer)      deploy_homer ;;
-    atacqc)     deploy_atacqc ;;
-    igv)        deploy_igv ;;
-    *) die "未知目标: $1（可用: doctor status env genome bt2 annotation blacklist homer atacqc igv all）" ;;
+    *) die "未知目标: $1（可用: doctor status env genome bt2 annotation blacklist homer all）" ;;
   esac
 }
 
@@ -237,7 +215,7 @@ main() {
     if [[ "$t" == "all" ]]; then
       deploy_doctor
       # 顺序有讲究：先小后大，网络中断时至少小文件是完整的
-      for t in env blacklist annotation genome bt2 homer atacqc igv; do
+      for t in env blacklist annotation genome bt2 homer; do
         _run_one "$t"
       done
       break

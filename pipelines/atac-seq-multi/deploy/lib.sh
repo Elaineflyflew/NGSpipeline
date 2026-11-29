@@ -21,7 +21,6 @@ source "$PROJECT_ROOT/src/00_common.sh"
 : "${BL_DIR:=$REF_DIR/blacklist}"
 : "${TOOLS_DIR:=$PROJECT_ROOT/extratools}"
 : "${HOMER_DIR:=$TOOLS_DIR/homer}"
-: "${IGV_DIR:=$TOOLS_DIR/igv}"
 : "${BIN_DIR:=$TOOLS_DIR/bin}"
 
 : "${DRY_RUN:=0}"

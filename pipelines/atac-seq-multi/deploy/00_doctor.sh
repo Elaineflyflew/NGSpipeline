@@ -12,7 +12,7 @@
 
 # 必需 / 可选工具清单。key 是命令名，value 是用途（打印用）
 DOCTOR_REQ="fastqc fastp bowtie2 samtools bedtools macs2 bamCoverage computeMatrix plotProfile plotFingerprint"
-DOCTOR_OPT="multiqc annotatePeaks.pl findMotifsGenome.pl Rscript igv pyGenomeTracks unzip aria2c"
+DOCTOR_OPT="multiqc annotatePeaks.pl findMotifsGenome.pl Rscript unzip aria2c"
 
 deploy_doctor() {
   local quiet=0

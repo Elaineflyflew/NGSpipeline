@@ -24,7 +24,7 @@
 |---|---|---|
 | 输入 | `-1 R1 -2 R2` | `-i samples.tsv`（带 group / replicate） |
 | 能回答 | 「这个样本哪里开放」 | 「**两组之间**哪里差异开放」 |
-| 核心产物 | peak、motif、bigWig、IGV 图 | 上面的全都有，**外加** consensus / IDR / DiffBind / 差异 motif / PCA |
+| 核心产物 | peak、motif、bigWig、IGV 图 | 上游产物一样（不含 IGV 截图），**外加** consensus / IDR / DiffBind / 差异 motif / PCA |
 | 典型用途 | 摸一个样本的染色质状态 | 找处理 vs 对照的差异调控位点 |
 
 **为什么不是「单样本流程跑 N 遍」：**
