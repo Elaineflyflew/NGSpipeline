@@ -258,6 +258,12 @@ echo "== 真跑一个阶段（dry-run 覆盖不到的路径）=="
 # --dry-run 在 load_sample_sheet 之前就 return 了，所以"变量在赋值之前被引用"
 # 这类 bug（实测踩过：$LOGS unbound）只有真跑才暴露。这里用一个假 fastqc
 # 真跑 qc 阶段 —— 只依赖 bash，不需要任何生信工具。
+#
+# 下面所有桩调用都带 TOOL_SEARCH_DISABLE=1 + EXTRA_PATH=/nonexistent：
+# 流程会把 EXTRA_PATH（服务器上是 /bioapps/bin）**前置**到 PATH，还会去扫
+# conda 环境目录，真 fastqc 因此会盖住桩、拿两个字节的假 FASTQ 去跑然后失败
+# （实测服务器上就是这么挂的，本机没装 fastqc 反而看不出问题）。
+# EXTRA_PATH 不能设成空串 —— 配置里用的是 ${EXTRA_PATH:=...}，空串会被重新赋默认值。
 STUB="$T/stubbin"; mkdir -p "$STUB"
 cat > "$STUB/fastqc" <<'EOS'
 #!/usr/bin/env bash
@@ -269,7 +275,7 @@ EOS
 chmod +x "$STUB/fastqc"
 
 REALOUT="$T/realout"
-expect "qc 阶段真跑退出码 0" 0 env PATH="$STUB:$PATH" "$PIPE" \
+expect "qc 阶段真跑退出码 0" 0 env PATH="$STUB:$PATH" TOOL_SEARCH_DISABLE=1 EXTRA_PATH=/nonexistent "$PIPE" \
        -i "$SHEET" -o "$REALOUT" --blacklist "$BL" --stages qc
 expect_has "真跑时打印了样本表摘要" "4 个样本"
 expect "落了 samples.used.tsv"  0 test -s "$REALOUT/00_logs/samples.used.tsv"
@@ -278,7 +284,7 @@ expect "建了 01_fastqc 目录"    0 test -d "$REALOUT/01_fastqc"
 # 已经跑完的阶段再跑一次应当跳过（断点续跑的核心行为）
 # 注意：stdout 不是 TTY 时（脚本里就是这样），20_context.sh 会把整段输出
 # 重定向进 00_logs/*.log，屏幕上是空的 —— 所以要断言日志文件的内容。
-expect "重复跑会跳过" 0 env PATH="$STUB:$PATH" "$PIPE" \
+expect "重复跑会跳过" 0 env PATH="$STUB:$PATH" TOOL_SEARCH_DISABLE=1 EXTRA_PATH=/nonexistent "$PIPE" \
        -i "$SHEET" -o "$REALOUT" --blacklist "$BL" --stages qc
 expect "日志里记了跳过" 0 bash -c "grep -q '已完成，跳过' \"$REALOUT\"/00_logs/*.log"
 
@@ -310,7 +316,7 @@ for s in "${SAMPLES[@]}"; do
     > "$IDROUT/06_peaks/$s/$s.all.filtered.narrowPeak"
 done
 
-expect "IDR 阶段真跑退出码 0" 0 env PATH="$STUB:$PATH" "$PIPE" \
+expect "IDR 阶段真跑退出码 0" 0 env PATH="$STUB:$PATH" TOOL_SEARCH_DISABLE=1 EXTRA_PATH=/nonexistent "$PIPE" \
        -i "$SHEET" -o "$IDROUT" --blacklist "$BL" --stages idr
 expect "写了一个配对的明细"  0 test -s "$IDROUT/11_idr/HCV/HCV_rep1_vs_HCV_rep2.idr_summary.tsv"
 if [[ -e "$IDROUT/11_idr/HCV/HCV_rep1_vs_Mock_rep1.idr_summary.tsv" ]]; then
