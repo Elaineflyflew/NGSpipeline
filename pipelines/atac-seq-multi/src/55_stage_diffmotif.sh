@@ -35,6 +35,9 @@ stage_diffmotif() {
 
   local f slug dir n
   local npair=0
+  # 重跑时先清旧指标：对比名/方向名一变，旧行会以另一套 bench 值留着，
+  # 报告里就会出现已经不存在的对比。
+  clear_metrics 25_diffmotif
   for f in "$DB"/*.UP.narrowPeak "$DB"/*.DOWN.narrowPeak; do
     [[ -s "$f" ]] || continue
     slug=$(basename "$f" .narrowPeak)          # <contrast>.UP

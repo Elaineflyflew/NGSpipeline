@@ -207,6 +207,8 @@ results/
 
 `dba.report(th = 1)` 输出全量，阈值留给 `diff_peaks.py` 按 `--diff-fdr` / `--diff-lfc` 切 —— 换阈值是秒级的事，不用重跑 `dba.analyze`。
 
+归一化方案不是写死的：`dba.normalize()` 按「默认 → 全库大小 → 全库大小 + RLE → edgeR」自动降级，第一套能出结果的就停，用了哪套写在 `diffbind_method.txt`。并集 consensus 的零膨胀会让 DESeq2 的 size factor 估不出来（见下面 FAQ），所以必须有这一层兜底，否则换个数据集就报错退出。
+
 ### 4. 差异 motif 的 UP 和 DOWN 必须分开跑
 
 「差异开放」的方向本身就是结论：上调区域富集到的 motif 是「这组条件下被激活的调控因子」，下调的是「被关闭的」。混在一起跑，两套 motif 互相稀释，最强的那个往往只是数量多的那一侧的。
@@ -249,7 +251,18 @@ HOMER 的 motif 库要单独装：`configureHomer.pl -install hg38`。或者把�
 DiffBind 依赖 R + Bioconductor，装不上的机器不少。bash 版会警告后跳过（`12_diffbind/` 为空），Snakemake 版这条 rule 会失败 —— 想跳过就把 `config.yaml` 的 `run_diffbind` 设 `false`。上游 QC、consensus、motif 结果仍然有效。
 
 **Q：日志里出现 `every gene contains at least one zero`？**
-这是 DESeq2 估 size factor 时的老毛病：峰集小、数据稀疏，或某些区域整组都是 0 时，对数几何均值算不出来。流程会自动改用 edgeR 重试（TMM 对零计数宽容得多），实际用的方法写在 `12_diffbind/diffbind_method.txt` 和 `diffbind_contrasts.tsv` 的 `method` 列里。不需要手动干预；只有 edgeR 也失败才会真的报错。
+这是 DESeq2 估 size factor 时的老毛病：size factor 用对数几何均值，要求每个区域都至少在部分样本里有计数；ATAC 的 consensus 是并集，零膨胀很常见（实测 4 个样本、14 万个区域时，29% 的区域至少有一个样本是 0），于是**归一化阶段**就直接报错，跟 FDR / LFC 阈值无关。
+
+流程不会因此中断，而是按下面的顺序自动降级，第一套能出结果的方案就停：
+
+1. 默认归一化（峰内 reads 的 RLE）
+2. **全库大小归一化**（`library = DBA_LIBSIZE_FULL`）—— 直接用 BAM 里的总 reads，不再从稀疏矩阵估 size factor，对零计数免疫
+3. 全库大小 + RLE
+4. 换成 edgeR（`--diff-method edgeR` 时第 1 条就是它，不会重复试）
+
+实际用的是哪套写在 `12_diffbind/diffbind_method.txt`，同时记进 `diffbind_contrasts.tsv` 的 `method` 列，报告里也显示。全部失败才真的报错，并提示把 consensus 收窄（`--min-samples 2`）。
+
+之所以把「全库大小」排在「换 edgeR」前面：稀疏矩阵上 TMM/RLE 的因子本身也可能估成 `NA`（实测 edgeR 5.0.0 + DiffBind 3.24 会这样，随后在 `qr.default(contrast)` 报 NA/NaN/Inf），而全库大小完全不依赖估计，是最稳的一档。
 
 **Q：IDR 全部跳过？**
 三种原因，日志里会直说：① 每组只有 1 个样本（IDR 需要两个独立重复）；② 机器上没装 `idr`（`mamba install -c bioconda idr`，装好后重跑同一条命令就会自动补上，不会因为跳过而留下 `.done` 标记）；③ 用了 `--no-idr`。IDR 在 peak 数很少或两个重复差异悬殊时也会返回非零，这时用已有输出做汇总，不会中断主链。

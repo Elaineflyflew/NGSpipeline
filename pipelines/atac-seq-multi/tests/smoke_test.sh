@@ -283,6 +283,58 @@ expect "重复跑会跳过" 0 env PATH="$STUB:$PATH" "$PIPE" \
 expect "日志里记了跳过" 0 bash -c "grep -q '已完成，跳过' \"$REALOUT\"/00_logs/*.log"
 
 echo
+echo "== 真跑 IDR 阶段（桩 idr，验证配对 / 汇总 / 指标）=="
+# 服务器上很可能没装 idr（它是 pip 包，且常常没有外网），所以真跑一次成本高。
+# 这里放一个桩：把第二个 peak 文件转成 IDR 的 12 列格式，第 11/12 列交替
+# 0.01 / 0.60，正好一半通过阈值 —— 专门验证 stage_idr 的配对、汇总和指标写入。
+cat > "$STUB/idr" <<'EOS'
+#!/usr/bin/env bash
+a=""; b=""; out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --samples) a="$2"; b="$3"; shift 3 ;;
+    --output-file) out="$2"; shift 2 ;;
+    --input-file-type|--rank|--soft-idr-threshold|--log-output-file) shift 2 ;;
+    *) shift ;;
+  esac
+done
+awk 'BEGIN{OFS="\t"} {print $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,(NR%2?0.01:0.60),(NR%2?0.01:0.60)}' "$b" > "$out"
+EOS
+chmod +x "$STUB/idr"
+
+IDROUT="$T/idrout"
+for s in "${SAMPLES[@]}"; do
+  mkdir -p "$IDROUT/06_peaks/$s"
+  awk -v s="$s" 'BEGIN{OFS="\t"; for (i = 1; i <= 200; i++)
+        print "chr1", i * 1000, i * 1000 + 300, s "_p" i, i * 5, ".", i * 0.3, i * 0.01, -1, 150, -1}' \
+    > "$IDROUT/06_peaks/$s/$s.all.filtered.narrowPeak"
+done
+
+expect "IDR 阶段真跑退出码 0" 0 env PATH="$STUB:$PATH" "$PIPE" \
+       -i "$SHEET" -o "$IDROUT" --blacklist "$BL" --stages idr
+expect "写了一个配对的明细"  0 test -s "$IDROUT/11_idr/HCV/HCV_rep1_vs_HCV_rep2.idr_summary.tsv"
+if [[ -e "$IDROUT/11_idr/HCV/HCV_rep1_vs_Mock_rep1.idr_summary.tsv" ]]; then
+  bad "IDR 不跨组配对（文件确实生成了）"
+else
+  ok "IDR 不跨组配对"
+fi
+npair=$(awk 'NR>1' "$IDROUT/11_idr/idr_summary.tsv" 2>/dev/null | wc -l | tr -d ' ')
+if [[ "$npair" == "2" ]]; then ok "汇总表正好 2 个配对（每组 1 对）"
+else bad "汇总表应有 2 个配对" "实际 ${npair}"; fi
+# 指标按"配对"和"分组"分别落文件：21_idr.<pair>.tsv / 21_idr.<group>.tsv
+# 用 awk 精确匹配字段名：grep 会把 group_mean_reproducible_fraction 也算进来
+nfrac=$(awk -F'\t' '$2=="reproducible_fraction"{n++} END{print n+0}' "$IDROUT"/metrics/21_idr.*.tsv 2>/dev/null)
+if [[ "$nfrac" == "2" ]]; then ok "每个配对都写了 reproducible_fraction"
+else bad "应写 2 条 reproducible_fraction" "实际 ${nfrac}"; fi
+# 桩里一半通过阈值 → 0.5，顺手验证分母用的是 min(peaks_a, peaks_b) 而不是总数
+frac=$(awk -F'\t' '$2=="reproducible_fraction"{print $3}' "$IDROUT"/metrics/21_idr.HCV_rep1_vs_HCV_rep2.tsv 2>/dev/null)
+if [[ "$frac" == "0.5000" ]]; then ok "可复现比例算对（200 里 100 通过 → 0.5）"
+else bad "可复现比例应为 0.5000" "实际 ${frac:-空}"; fi
+ngrp=$(awk -F'\t' '$2=="group_mean_reproducible_fraction"{n++} END{print n+0}' "$IDROUT"/metrics/21_idr.*.tsv 2>/dev/null)
+if [[ "$ngrp" == "2" ]]; then ok "每个分组都写了平均可复现比例"
+else bad "应写 2 条分组均值" "实际 ${ngrp}"; fi
+
+echo
 echo "== deploy =="
 expect "deploy --help"          0 bash "$DEPLOY" --help
 expect_has "列出了 genome 目标" "genome"

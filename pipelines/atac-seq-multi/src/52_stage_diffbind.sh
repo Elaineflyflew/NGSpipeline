@@ -73,6 +73,9 @@ stage_diffbind() {
           "$DB"/*.narrowPeak "$DB"/*.volcano.png \
           "$DB"/diffbind_contrasts.tsv "$DB"/diffbind_norm_counts.tsv \
           "$DB"/diffbind_pca.pdf "$DB"/diffbind_method.txt 2>/dev/null || true
+    # 指标同理：对比名一改，旧的 22_diffbind.<旧名>.tsv 会留在 metrics/ 里，
+    # 报告就会把同一个对比当成两套结果。
+    clear_metrics 22_diffbind
   fi
 
   local rc=0

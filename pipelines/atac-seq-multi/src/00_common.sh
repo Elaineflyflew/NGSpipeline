@@ -133,6 +133,19 @@ metric() {
   printf '%s\t%s\t%s\t%s\t%s\n' "$step" "$key" "$value" "$unit" "$bench" >> "$f"
 }
 
+# 清掉某一步骤上次留下的指标文件。
+# 指标文件名里带样本名/对比名，一旦样本表或对比命名规则变了，旧文件会以
+# 另一套名字留在 metrics/ 里 —— metric() 只会在同一个文件内去重，跨文件
+# 的重复它看不见，报告里同一组对比就会显示成两套结果。
+# 实测：改过对比命名后残留 22_diffbind.1.tsv 与 22_diffbind.Mock_vs_HCV.tsv。
+# 只在真正跑该阶段时清（mark_done 已保证非 --force 不会重跑）。
+clear_metrics() {
+  local step="$1"
+  (( ${DRY_RUN:-0} )) && return 0
+  [[ -d "$METRIC" ]] || return 0
+  rm -f "$METRIC/${step}".*.tsv "$METRIC/${step}.tsv" 2>/dev/null || true
+}
+
 # ---------------------------------------------------------------- contig 过滤
 # 把 DROP_CONTIGS（含 * 通配）翻成 samtools -e 表达式。
 contig_expr() {
