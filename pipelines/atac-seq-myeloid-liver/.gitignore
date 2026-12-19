@@ -1,0 +1,28 @@
+# 本流程运行产物（不进 git）
+results/
+results_v2/
+logs/
+.snakemake/
+__pycache__/
+*.pyc
+.tmp/
+*.tmp
+
+# 参考数据（下载或服务器绝对路径指向，不进 git）
+reference/
+
+# 系统 / 编辑器
+.DS_Store
+.idea/
+.vscode/
+
+# 数据与大文件
+*.fastq.gz
+*.bam
+*.bam.bai
+*.bw
+*.bigWig
+*.narrowPeak
+*.zip
+*.tgz
+*.tar.gz

@@ -1,0 +1,11 @@
+# =============================================================================
+#  hg19 —— 需要复现旧版坐标 / 老注释时用
+#  路径都在项目根目录下解析；换机器只改这里
+# =============================================================================
+genome_fasta: resources/hg19/hg19.fa
+bowtie2_index: resources/hg19/bowtie2/hg19
+gtf: resources/hg19/gencode.v19.annotation.gtf.gz
+blacklist: resources/hg19/hg19-blacklist.v2.bed
+effective_genome_size: 2700000000
+homer_genome: hg19
+jaspar_motifs: resources/motifs/JASPAR2024_vertebrates.meme

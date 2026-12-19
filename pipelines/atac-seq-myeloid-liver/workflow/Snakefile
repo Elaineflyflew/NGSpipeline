@@ -1,0 +1,82 @@
+################################################################################
+# ATAC-seq 多样本流程（v2）—— Snakemake 入口
+#
+# 分层照 snakePipes / 你自己在 atac-seq-multi 里的做法：
+#   workflow/Snakefile        只做装配：读配置、拼全局变量、include 规则
+#   workflow/rules/*.smk      按主题拆规则（00 通用 … 09 报告）
+#   config/config.yaml        运行参数 + 样本表
+#   config/organisms/*.yaml   参考数据路径（换物种/版本只改一个 genome 字段）
+#
+# 相对 v1 的结构性改动：
+#   1. 拆到 rules/，一条 rule 一个主题，加 log / benchmark / conda
+#   2. 参考数据与参数分离（organisms/），不再用 --configfile 叠两个 yaml
+#   3. 补 Tn5 shift BAM、片段四档、consensus membership、IDR、DiffBind 降级链、
+#      UP/DOWN 分开的差异 motif、PCA/相关性、统一 metrics + HTML 报告
+#   4. TOBIAS footprint 保留并改成吃未偏移 BAM（ATACorrect 内部自带 4/-5 平移）
+################################################################################
+
+import os
+
+from snakemake.utils import min_version
+
+min_version("7.32")
+
+PROJECT_ROOT = os.path.dirname(workflow.basedir)
+workdir: PROJECT_ROOT
+configfile: "config/config.yaml"
+
+wildcard_constraints:
+    sample = "[^/]+"
+
+# ---------------------------------------------------------------------------
+# 参考数据：config/organisms/<genome>.yaml
+#   - 支持 config 里直接给 organism_file（离线自测用）
+#   - 相对路径一律按项目根目录解析，绝对路径原样用
+# ---------------------------------------------------------------------------
+import yaml
+
+
+def _resolve(p):
+    if not p:
+        return p
+    return p if os.path.isabs(p) else os.path.join(PROJECT_ROOT, p)
+
+
+ORGANISM_FILE = _resolve(
+    config.get("organism_file")
+    or os.path.join("config", "organisms", "%s.yaml" % config["genome"])
+)
+if not os.path.exists(ORGANISM_FILE):
+    raise FileNotFoundError(
+        "找不到参考数据配置 %s\n"
+        "照着 config/organisms/hg19.yaml 复制一份，把路径改成你自己的。" % ORGANISM_FILE
+    )
+with open(ORGANISM_FILE) as fh:
+    ORG = yaml.safe_load(fh) or {}
+
+GENOME_FA = _resolve(ORG["genome_fasta"])
+BOWTIE2_INDEX = _resolve(ORG["bowtie2_index"])
+GTF = _resolve(ORG["gtf"])
+BLACKLIST = _resolve(ORG["blacklist"])
+EFF_GSIZE = ORG["effective_genome_size"]
+HOMER_GENOME = ORG["homer_genome"]
+JASPAR = _resolve(ORG["jaspar_motifs"])
+
+include: "rules/00_common.smk"
+include: "rules/01_preprocess.smk"
+include: "rules/02_align.smk"
+include: "rules/03_peaks.smk"
+include: "rules/04_qc.smk"
+include: "rules/05_consensus.smk"
+include: "rules/06_diffbind.smk"
+include: "rules/07_motif.smk"
+include: "rules/08_footprint.smk"
+include: "rules/09_report.smk"
+
+# ---------------------------------------------------------------------------
+# 默认目标必须写在主 Snakefile 里：Snakemake 8+ 只把主文件中的第一条 rule
+# 当作默认目标，写在 include 的 rules/*.smk 里会被忽略（表现为 "Nothing to be done"）
+# ---------------------------------------------------------------------------
+rule all:
+    input:
+        _targets()

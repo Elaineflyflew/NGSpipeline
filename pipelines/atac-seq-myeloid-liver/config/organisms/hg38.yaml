@@ -1,0 +1,26 @@
+# =============================================================================
+#  hg38 —— 标准参考（UCSC 命名：chr1/chr2/…/chrM，非 Ensembl 的 1/2/MT）
+#
+#  路径全部用绝对路径（相对路径按项目根目录解析，换机器容易踩坑）。
+#  换机器 / 换参考只改这一个文件，代码不用动。
+# =============================================================================
+genome_fasta: /path/to/hg38.fa
+#  ↑ UCSC hg38，chr1/chr2/…/chrM 命名，需带 .fai
+bowtie2_index: /path/to/bowtie2/hg38
+#  ↑ 同目录 6 个文件：hg38.1.bt2 … hg38.rev.2.bt2
+gtf: /path/to/gencode.v50.annotation.gtf.gz
+#  ↑ 只用来取 protein-coding 基因 TSS；坐标需与 fasta 同源
+blacklist: /path/to/hg38-blacklist.v2.bed
+#  ↑ ENCODE v2 黑名单
+
+# MACS3 -g：hg38 + 150 bp reads 的有效基因组大小（MACS3 官方表 2,913,451,206）。
+effective_genome_size: 2913451206
+
+# HOMER 用自己的基因组包（不是上面的 fasta 路径）。装环境后必须补一步：
+#   perl $CONDA_PREFIX/share/homer/configureHomer.pl -install hg38
+homer_genome: hg38
+
+# AME 与 TOBIAS BINDetect 共用这一份 MEME。
+# 用 vertebrates_non-redundant（而非 CORE_non-redundant 全物种版）：后者含植物/真菌/
+# 昆虫 motif，BINDetect 白跑一倍时间，AME 多出无关显著项。
+jaspar_motifs: /path/to/JASPAR2022_CORE_vertebrates_non-redundant_v2.meme

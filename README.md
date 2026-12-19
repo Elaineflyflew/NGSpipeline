@@ -10,6 +10,7 @@ NGS 分析流程集合。每个流程是一个**自包含**的子目录：各自
 | [germline-wes-wgs](pipelines/germline-wes-wgs/) | 单样本 WES / WGS | 原始 FASTQ → 质控 → 比对 → 胚系变异检测（bcftools / GATK / DeepVariant 三选或多选）→ 注释（VEP / ANNOVAR / Funcotator）→ 汇总报告 + IGV 批处理 | 可用 |
 | [atac-seq-single](pipelines/atac-seq-single/) | 单样本 ATAC-seq | 原始 FASTQ → 质控 → bowtie2 → 去线粒体 → Tn5 偏移校正 → 片段分档 → MACS2 ×3 → FRiP / TSS 富集 → bigWig → 注释与 motif → 带自动结论的报告 | 可用 |
 | [atac-seq-multi](pipelines/atac-seq-multi/) | 多样本 / 多组别 ATAC-seq | 样本表（sample / r1 / r2 / **group** / replicate）→ 上面的全流程 → **consensus peak → IDR → DiffBind 差异 peak → 差异 peak 的 motif → PCA** → 带差异结论的报告 | 可用 |
+| [atac-seq-myeloid-liver](pipelines/atac-seq-myeloid-liver/) | 多样本 ATAC-seq（需 footprint） | 纯 Snakemake；在 atac-seq-multi 基础上**多一层 TOBIAS footprint**，并加 HOMER + AME 双路 motif 互验、DiffBind + DESeq2 正交复核 → 三层判断报告 | 可用 |
 
 ## 目录约定
 

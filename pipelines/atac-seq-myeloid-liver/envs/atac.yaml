@@ -1,0 +1,31 @@
+# 单一 conda 环境：4 样本规模不值得拆多环境，装一次全流程能跑
+# 关键版本下限说明：
+#   samtools >= 1.16   —— 需要 view -e 过滤表达式（|TLEN| 分档、去 chrM 都靠它）
+#   subread  >= 2.0.2  —— featureCounts 需要 --countReadPairs 才不会把 mate 重复计数
+#   homer    = 4.11    —— 4.10 的 findMotifsGenome.pl 对 -size given 处理不同
+name: atac-tf
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.10
+  - fastqc=0.12.1
+  - fastp=0.23.4
+  - bowtie2=2.5.2
+  - samtools=1.19
+  - bedtools=2.31.1
+  - macs3=3.0.5
+  - deeptools=3.5.4
+  - subread=2.0.6
+  - multiqc=1.21
+  - homer=4.11
+  - meme=5.5.9
+  - idr=2.0.4.2
+  - r-base=4.3
+  - bioconductor-diffbind=3.12.0
+  - bioconductor-deseq2=1.42.0
+  - r-ggplot2
+  - tobias=0.17.5
+  - pyyaml
+  - pybigwig
+  - snakemake=7.32.4

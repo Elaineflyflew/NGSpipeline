@@ -1,0 +1,7 @@
+blacklist: /tmp/atac_dryrun/ref/blacklist.bed
+bowtie2_index: /tmp/atac_dryrun/ref/genome
+effective_genome_size: 2700000000
+genome_fasta: /tmp/atac_dryrun/ref/genome.fa
+gtf: /tmp/atac_dryrun/ref/genes.gtf.gz
+homer_genome: hg38
+jaspar_motifs: /tmp/atac_dryrun/ref/jaspar.meme

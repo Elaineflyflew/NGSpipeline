@@ -1,0 +1,101 @@
+digraph atac {
+  graph [rankdir=TB, splines=spline, nodesep=0.26, ranksep=0.34,
+         fontname="Noto Sans CJK SC", bgcolor="white", pad=0.3];
+  node  [shape=box, style="rounded,filled", fontname="Noto Sans CJK SC", fontsize=10.5,
+         color="#8491B4", fillcolor="#F2F4F8", penwidth=1.1, margin="0.18,0.09", height=0.46];
+  edge  [color="#8491B4", arrowsize=0.6];
+
+  // 行 0
+  fq [label="双末端 FASTQ × 4\nMGUS × 2  /  MM × 2", fillcolor="#E8EEF7"];
+
+  // 行 1：QC
+  fqc1 [label="FastQC 原始"];
+  fastp[label="fastp\n保留 ≥30 bp", fillcolor="#E8EEF7"];
+  fqc2 [label="FastQC 裁剪后"];
+
+  // 行 2：比对
+  bt2  [label="bowtie2\nend-to-end --very-sensitive", fillcolor="#E8EEF7"];
+  srt  [label="samtools sort"];
+  mdup [label="markdup\n只标记，不删除"];
+  filt [label="过滤\nMAPQ ≥ 30 · chrM · 黑名单", fillcolor="#FBE9E4"];
+
+  // 行 3：派生
+  shift[label="alignmentSieve --ATACshift\n重排 + 字段校验", fillcolor="#E6F4F1"];
+  frag [label="片段四档\nnf ≤100 · nfr ≤147\nmono 148-294 · poly >294", fillcolor="#E6F4F1"];
+  bw   [label="bigWig 10 bp CPM\nTn5 切口信号", fillcolor="#E6F4F1"];
+
+  // 行 4：MACS3
+  m3all [label="MACS3 -f BAMPE\nall 全片段", fillcolor="#E8EEF7"];
+  m3nfr [label="MACS3 -f BAMPE\nnfr ≤147 bp", fillcolor="#E8EEF7"];
+  m3mon [label="MACS3 -f BAMPE\nmono 对照", fillcolor="#F2F4F8"];
+
+  // 行 5
+  clean [label="去黑名单 · 去非主染色体"];
+
+  // 行 6
+  multi [label="bedtools multiinter\n覆盖集合相同才 merge", fillcolor="#E6F4F1"];
+  summ  [label="summit 跨样本聚类\n→ 300 bp 固定窗", fillcolor="#E6F4F1"];
+
+  // 行 7
+  memb [label="consensus.bed + membership\n（差异与注释的唯一口径）", fillcolor="#E6F4F1"];
+
+  // 行 8
+  dba [label="DiffBind\n固定区间计数\n归一化四级降级", fillcolor="#FBE9E4"];
+  fc  [label="featureCounts\n+ DESeq2（正交）"];
+  hom1[label="HOMER consensus\n-mask -bg 全部窗"];
+  ac  [label="TOBIAS ATACorrect\n未偏移 BAM · 自带 4/-5", fillcolor="#FFF2CC"];
+
+  // 行 9
+  dpk [label="阈值重切 → UP / DOWN\n映射到固定窗", fillcolor="#FBE9E4"];
+  hom2[label="HOMER UP / DOWN 分开\n-bg 全部窗", fillcolor="#FBE9E4"];
+  sb  [label="ScoreBigwig\n峰内归一化 footprint", fillcolor="#FFF2CC"];
+
+  // 行 10
+  idr [label="IDR（可选）"];
+  ame [label="AME Fisher\n第二套统计"];
+  bd  [label="BINDetect\n--cond-names 两组对比", fillcolor="#FFF2CC"];
+
+  // 行 11
+  met [label="metrics.tsv\n统一五列 + PASS / WARN"];
+  pa  [label="PlotAggregate\nNRF1 聚合曲线", fillcolor="#FFF2CC"];
+
+  // 行 12
+  rep [label="report.html\n单文件，可转发", fillcolor="#E8EEF7"];
+
+  { rank=same; fq; }
+  { rank=same; fqc1; fastp; fqc2; }
+  { rank=same; bt2; srt; mdup; filt; }
+  { rank=same; shift; frag; bw; }
+  { rank=same; m3all; m3nfr; m3mon; }
+  { rank=same; clean; }
+  { rank=same; multi; summ; }
+  { rank=same; memb; }
+  { rank=same; dba; fc; hom1; ac; }
+  { rank=same; dpk; hom2; sb; }
+  { rank=same; idr; ame; bd; }
+  { rank=same; met; pa; }
+  { rank=same; rep; }
+
+  fq   -> fqc1;
+  fqc1 -> fastp -> fqc2 -> bt2;
+  bt2  -> srt -> mdup -> filt;
+  filt -> shift -> bw;
+  filt -> frag;
+  frag -> m3nfr;
+  frag -> m3mon;
+  filt -> m3all;
+  m3all -> clean; m3nfr -> clean; m3mon -> clean;
+  clean -> multi -> memb;
+  clean -> summ -> hom1;
+  memb -> dba -> dpk;
+  memb -> fc;
+  dba  -> idr;
+  dpk  -> hom2;
+  hom1 -> ame;
+  memb -> ac -> sb -> bd -> pa;
+  dpk  -> met;
+  memb -> met [style=dashed];
+  bw   -> met [style=dashed];
+  bd   -> met [style=dashed];
+  met  -> rep;
+}

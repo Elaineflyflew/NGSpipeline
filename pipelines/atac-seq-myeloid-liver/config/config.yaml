@@ -1,0 +1,140 @@
+# =============================================================================
+#  ATAC-seq → 差异可及性 → motif → TF footprint 流程
+#
+#  换新数据时原则上只改本文件 + config/organisms/<genome>.yaml
+#  样本可以用 samples 列表（下面），或 sample_sheet 指向一张 TSV（见 samples.example.tsv）
+# =============================================================================
+project: ATAC_TF
+outdir: results
+threads: 16               # 单 job 线程数
+genome: hg38              # 决定加载 config/organisms/hg38.yaml；换物种/版本只改这一行
+
+# 用 TSV 样本表时填这里（列名见 samples.example.tsv）；用 samples 列表则留空。
+# 路径相对**项目根目录**解析（Snakefile 的 _resolve）。
+sample_sheet: ""
+
+# 可选：指定能 import pyBigWig 的 python 解释器。
+# 留空（""）时，Snakemake 解析阶段会自动探测（依次试：本进程解释器、PATH 上的
+# python3、deeptools / tobias 等 conda 环境）。只有 tss_enrichment 与
+# bedgraph_to_bw 两个脚本需要它，其余脚本只用标准库。
+pybigwig_python: ""
+
+# ---------------------------------------------------------------------------
+# samples: sample = 输出前缀兼 DiffBind SampleID（只用字母数字 . _ + -）
+#          group  = 分组（DiffBind Condition）
+#          replicate = 组内重复编号（正整数，唯一）
+#          fq1/fq2 = 双末端 FASTQ 路径
+# ---------------------------------------------------------------------------
+samples:
+  - sample: GROUP1_rep1
+    group: Group1
+    replicate: 1
+    fq1: /path/to/GROUP1_rep1_R1.fastq.gz
+    fq2: /path/to/GROUP1_rep1_R2.fastq.gz
+  - sample: GROUP1_rep2
+    group: Group1
+    replicate: 2
+    fq1: /path/to/GROUP1_rep2_R1.fastq.gz
+    fq2: /path/to/GROUP1_rep2_R2.fastq.gz
+  - sample: GROUP2_rep1
+    group: Group2
+    replicate: 1
+    fq1: /path/to/GROUP2_rep1_R1.fastq.gz
+    fq2: /path/to/GROUP2_rep1_R2.fastq.gz
+  - sample: GROUP2_rep2
+    group: Group2
+    replicate: 2
+    fq1: /path/to/GROUP2_rep2_R1.fastq.gz
+    fq2: /path/to/GROUP2_rep2_R2.fastq.gz
+
+# ---------------------------------------------------------------------------
+trim:
+  # ATAC 的短片段是信号不是垃圾，length_required 不能设大
+  # 注意：**不要加 --cut_front**。ATAC 的全部信息都在 read 的 5' 端（Tn5 cut site），
+  # 从 5' 端做质量滑窗剪切会把这条 read 的起点挪走，footprint 的凹陷位置就跟着漂。
+  # 只剪 3' 端（--cut_tail）是安全的：3' 端不参与 cut site 定位。
+  # ENCODE 的 ATAC 流程同样只做接头修剪，不做 5' 端质量剪切。
+  fastp_extra: "--detect_adapter_for_pe --qualified_quality_phred 20 --unqualified_percent_limit 30 --length_required 30 --cut_tail --cut_mean_quality 20 --trim_poly_g"
+
+align:
+  # 注意：不要用 --local。软化剪切的 read 5' 端会漂移，footprint 的 cut site 就不准了。
+  # ENCODE 的 ATAC 流程用 end-to-end + --very-sensitive，这里沿用。
+  bowtie2_extra: "--very-sensitive -X 2000 --no-unal"
+  mapq: 30
+  dedup: true           # true: markdup 标记后过滤（dup_rate 仍可统计）；false: 跳过
+
+# 过滤掉的非主染色体（chrM 必须在内；scaffold/alt 一并去掉，避免 peak 落在拼接片段上）
+#   hg38 的 contig 命名和 hg19 完全不同：hg19 是 chrUn_gl0002xx，hg38 是
+#   chr*_alt（261 个）、chr*_random（42 个）、chrUn_*（127 个）。写死具体名字换基因组就会失效，
+#   所以分成「精确名」+「正则」两组：drop_contigs 用名字，drop_contig_patterns 用正则，
+#   两组合起来把 455 个 contig 里的非主染色体全剔掉（只留 chr1-22/X/Y）。
+filter:
+  drop_contigs: [chrM]
+  drop_contig_patterns: ["_alt$", "_random$", "^chrUn_"]
+
+fragment:
+  # 片段分档的边界（bp）。147 = 核小体核心 DNA 长度。
+  # footprint_max：只给 TOBIAS 用的最严一档（TF 结合位点几乎都落在无核小体区）
+  footprint_max: 100
+  nfr_max: 147          # 无核小体片段：<= 147
+  mono_max: 294         # 单核小体：148-294；> 294 记为多核小体
+
+peak:
+  narrow_q: 0.05
+  broad_q: 0.05
+  broad_cutoff: 0.1
+  # 两套 peak 口径：
+  #   all  —— 全片段，回答"这个区域开不开放"（差异分析、注释、浏览器用这套）
+  #   nfr  —— 只留 <=147 bp 片段，回答"这里有没有 TF 占位"（footprint 的输入）
+  #   mono —— 只留单核小体片段，用于核对"峰是不是被核小体排布撑出来的"
+  routes: [all, nfr]    # 可加 mono；poly 永远不 call peak
+  summit_window: 150    # summit 两侧各 150 bp → 300 bp 固定窗（motif 用）
+  summit_merge_dist: 200
+
+consensus:
+  min_samples: 1        # 1=并集；2=至少两个样本共享（更稳，但会削掉组特异峰）
+
+idr:
+  enabled: false        # n=2 vs 2 时 IDR 只能做组内一致性，默认关，别用来筛峰
+  rank: p.value
+  thresh: 0.05diff:
+  group1: Group1        # 对比方向固定写成 <group1>_vs_<group2>，正值 = group1 更高
+  group2: Group2
+  method: DESeq2        # DESeq2 | edgeR；跑不通会自动降级（见 diffbind.R）
+  fdr: 0.05
+  lfc: 1.0
+  min_members: 2
+  exploratory: false    # 样本充足时 false；n=2 vs 2 这类低功效情况改 true
+
+motif:
+  window: 150           # 与 peak.summit_window 一致
+  topn: 5000            # consensus motif 取 membership 最高的前 N 个窗
+  homer_extra: "-mask"
+  denovo: false
+  ame: true
+  min_regions: 10       # 少于 10 个区域不跑 motif（避免 3 个区域 p=0.01 的假显著）
+
+tobias:
+  enabled: true
+  # footprint 关注的 TF：先留空，BINDetect 仍会跑（用 JASPAR 全库），但 plot_aggregate
+  # 只对 tf_of_interest 里的 TF 画聚合图。等 motif 富集结果出来，把富集到的谱系 TF
+  # 填进来重跑 report 即可。
+  tf_of_interest: []
+  # ATACorrect 内部已有 read_shift 4/-5，所以喂给它的一定是**未偏移**的 BAM
+  # 非主染色体已在 filter 阶段剔掉，这里只需再挡一次 chrM
+  drop_chroms: [chrM]
+
+report:
+  # 判定阈值（与 ENCODE / 文献常用值对齐，可按项目改）
+  min_frip: 0.20
+  min_tss: 6.0
+  max_chrM: 0.05
+  max_dup: 0.50
+  min_peaks: 20000
+  min_nfr_fraction: 0.30
+  min_proper_pair: 0.80
+  # 成对完整性：过滤后 QNAME 仍有两个 mate 的比例。
+  # 黑名单/低 MAPQ 是按 read 逐条过滤的，会把一半的配对打成孤儿；
+  # 需要完整配对的步骤（fragment 长度、featureCounts -p）会静默丢掉它们，
+  # 所以有效深度要看这个数，而不是 reads_filt。
+  min_pair_complete: 0.90

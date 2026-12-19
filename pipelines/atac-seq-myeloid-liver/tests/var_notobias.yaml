@@ -1,0 +1,89 @@
+outdir: /tmp/atac_dryrun/out
+sample_sheet: ''
+samples:
+- sample: S_G1_1
+  group: Group1
+  replicate: 1
+  fq1: /tmp/atac_dryrun/fastq/S_G1_1_R1.fastq.gz
+  fq2: /tmp/atac_dryrun/fastq/S_G1_1_R2.fastq.gz
+- sample: S_G1_2
+  group: Group1
+  replicate: 2
+  fq1: /tmp/atac_dryrun/fastq/S_G1_2_R1.fastq.gz
+  fq2: /tmp/atac_dryrun/fastq/S_G1_2_R2.fastq.gz
+- sample: S_G2_1
+  group: Group2
+  replicate: 1
+  fq1: /tmp/atac_dryrun/fastq/S_G2_1_R1.fastq.gz
+  fq2: /tmp/atac_dryrun/fastq/S_G2_1_R2.fastq.gz
+- sample: S_G2_2
+  group: Group2
+  replicate: 2
+  fq1: /tmp/atac_dryrun/fastq/S_G2_2_R1.fastq.gz
+  fq2: /tmp/atac_dryrun/fastq/S_G2_2_R2.fastq.gz
+organism_file: /tmp/atac_dryrun/organism_dryrun.yaml
+project: ATAC_TF
+threads: 8
+genome: hg38
+trim:
+  fastp_extra: --detect_adapter_for_pe --qualified_quality_phred 20 --unqualified_percent_limit
+    30 --length_required 30 --cut_tail --cut_mean_quality 20 --trim_poly_g
+align:
+  bowtie2_extra: --very-sensitive -X 2000 --no-unal
+  mapq: 30
+  dedup: true
+filter:
+  drop_contigs:
+  - chrM
+  drop_contig_patterns:
+  - _alt$
+  - _random$
+  - ^chrUn_
+fragment:
+  footprint_max: 100
+  nfr_max: 147
+  mono_max: 294
+peak:
+  narrow_q: 0.05
+  broad_q: 0.05
+  broad_cutoff: 0.1
+  routes:
+  - all
+  - nfr
+  summit_window: 150
+  summit_merge_dist: 200
+consensus:
+  min_samples: 1
+idr:
+  enabled: false
+  rank: p.value
+  thresh: 0.05
+diff:
+  group1: Group1
+  group2: Group2
+  method: DESeq2
+  fdr: 0.05
+  lfc: 1.0
+  min_members: 2
+  exploratory: true
+motif:
+  window: 150
+  topn: 5000
+  homer_extra: -mask
+  denovo: false
+  ame: false
+  min_regions: 10
+tobias:
+  enabled: false
+  tf_of_interest:
+  #  - 示例TF
+  drop_chroms:
+  - chrM
+report:
+  min_frip: 0.2
+  min_tss: 6.0
+  max_chrM: 0.05
+  max_dup: 0.5
+  min_peaks: 20000
+  min_nfr_fraction: 0.3
+  min_proper_pair: 0.8

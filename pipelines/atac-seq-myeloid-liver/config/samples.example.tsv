@@ -1,0 +1,5 @@
+sample	group	replicate	fq1	fq2
+GROUP1_rep1	Group1	1	data/fastq/GROUP1_rep1_R1.fastq.gz	data/fastq/GROUP1_rep1_R2.fastq.gz
+GROUP1_rep2	Group1	2	data/fastq/GROUP1_rep2_R1.fastq.gz	data/fastq/GROUP1_rep2_R2.fastq.gz
+GROUP2_rep1	Group2	1	data/fastq/GROUP2_rep1_R1.fastq.gz	data/fastq/GROUP2_rep1_R2.fastq.gz
+GROUP2_rep2	Group2	2	data/fastq/GROUP2_rep2_R1.fastq.gz	data/fastq/GROUP2_rep2_R2.fastq.gz
